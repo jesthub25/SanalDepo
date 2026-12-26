@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * /depo                    -> depo menusu
@@ -26,30 +27,25 @@ import java.util.Locale;
  */
 public final class DepoCommand implements CommandExecutor, TabCompleter {
 
+    private static final Pattern DIGITS = Pattern.compile("[0-9]+");
+
     private final SanalDepo plugin;
 
     public DepoCommand(SanalDepo plugin) {
         this.plugin = plugin;
     }
 
-    private static Integer parseInt(String s) {
-        if (s == null || s.isEmpty() || s.length() > 4) {
-            return null;
+    /** @return 1..max arasinda ise numara, degilse 0 */
+    private static int vaultNumber(String s, int max) {
+        if (s.length() > 4 || !DIGITS.matcher(s).matches()) {
+            return 0;
         }
-        for (int i = 0; i < s.length(); i++) {
-            if (!Character.isDigit(s.charAt(i))) {
-                return null;
-            }
-        }
-        try {
-            return Integer.parseInt(s);
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        int n = Integer.parseInt(s);
+        return n <= max ? n : 0;
     }
 
     private static boolean isHelp(String low) {
-        return low.equals("yardim") || low.equals("yardım") || low.equals("help") || low.equals("?");
+        return low.equals("yardim") || low.equals("yard\u0131m") || low.equals("help") || low.equals("?");
     }
 
     private static boolean isReload(String low) {
@@ -59,182 +55,137 @@ public final class DepoCommand implements CommandExecutor, TabCompleter {
     private void help(CommandSender sender) {
         Messages m = plugin.messages();
         m.sendList(sender, "yardim");
-        if (sender.hasPermission(VaultManager.PERM_ADMIN_VIEW) || sender.hasPermission(VaultManager.PERM_RELOAD)) {
+        if (sender.hasPermission(VaultManager.PERM_ADMIN_VIEW)) {
             m.sendList(sender, "yardim-admin");
+        }
+        if (sender.hasPermission(VaultManager.PERM_RELOAD)) {
+            m.sendList(sender, "yardim-yenile");
         }
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         Messages m = plugin.messages();
-        VaultManager vm = plugin.vaults();
-
-        if (args.length == 0) {
-            if (!(sender instanceof Player)) {
-                m.send(sender, "sadece-oyuncu");
-                help(sender);
-                return true;
-            }
-            Player p = (Player) sender;
-            if (!p.hasPermission(VaultManager.PERM_USE)) {
-                m.send(p, "yetki-yok");
-                return true;
-            }
-            openOwnMenu(p);
-            return true;
-        }
-
-        String first = args[0];
+        String first = args.length == 0 ? "" : args[0];
         String low = first.toLowerCase(Locale.ROOT);
 
-        if (isHelp(low)) {
+        if (args.length == 1 && isHelp(low)) {
             help(sender);
             return true;
         }
-        if (isReload(low) && sender.hasPermission(VaultManager.PERM_RELOAD)) {
-            plugin.reloadAll();
-            m.send(sender, "yenilendi");
-            return true;
-        }
-
-        Integer number = parseInt(first);
-        if (number != null) {
-            if (!(sender instanceof Player)) {
-                m.send(sender, "sadece-oyuncu");
-                return true;
+        if (args.length == 1 && isReload(low)) {
+            if (!sender.hasPermission(VaultManager.PERM_RELOAD)) {
+                m.send(sender, "yetki-yok");
+            } else {
+                m.send(sender, plugin.reloadAll() ? "yenilendi" : "yenileme-hatasi");
             }
-            Player p = (Player) sender;
-            if (!p.hasPermission(VaultManager.PERM_USE)) {
-                m.send(p, "yetki-yok");
-                return true;
-            }
-            openOwnVault(p, number);
-            return true;
-        }
-
-        // ---- yonetici: /depo <oyuncu> [numara] ----
-        if (!sender.hasPermission(VaultManager.PERM_ADMIN_VIEW)) {
-            help(sender);
             return true;
         }
         if (!(sender instanceof Player)) {
             m.send(sender, "sadece-oyuncu");
+            help(sender);
             return true;
         }
-        Player admin = (Player) sender;
-        Integer vault = null;
-        if (args.length >= 2) {
-            vault = parseInt(args[1]);
-            if (vault == null || vault < 1 || vault > MenuLayout.HARD_CAP) {
-                m.send(admin, "gecersiz-numara", "%maks%", String.valueOf(MenuLayout.HARD_CAP));
-                return true;
-            }
+        Player p = (Player) sender;
+        boolean admin = p.hasPermission(VaultManager.PERM_ADMIN_VIEW);
+
+        if (args.length == 0) {
+            openOwnMenu(p);
+        } else if (DIGITS.matcher(first).matches() && (args.length == 1 || !admin)) {
+            openOwnVault(p, first);
+        } else if (admin) {
+            openOther(p, first, args.length >= 2 ? args[1] : null);
+        } else {
+            help(p);
         }
-        final Integer fVault = vault;
-        vm.resolvePlayer(first, rec -> {
-            if (!admin.isOnline()) {
-                return;
-            }
-            if (rec == null) {
-                m.send(admin, "oyuncu-bulunamadi", "%oyuncu%", first);
-                return;
-            }
-            if (rec.uuid.equals(admin.getUniqueId())) {
-                // kendi deposu: normal kurallar gecerli (OP olsa bile hak siniri)
-                if (fVault == null) {
-                    openOwnMenu(admin);
-                } else {
-                    openOwnVault(admin, fVault);
-                }
-                return;
-            }
-            if (fVault == null) {
-                vm.openMenu(admin, rec.uuid, rec.name, true);
-            } else {
-                vm.openVault(admin, rec.uuid, rec.name, fVault, true, false);
-            }
-        });
         return true;
     }
 
     private void openOwnMenu(Player p) {
         VaultManager vm = plugin.vaults();
-        if (vm.allowedVaults(p) <= 0) {
-            plugin.messages().send(p, "hic-depo-yok");
-            return;
+        if (!p.hasPermission(VaultManager.PERM_USE)) {
+            plugin.messages().send(p, "yetki-yok");
+        } else if (vm.checkEnvironment(p) && vm.checkMenuCooldown(p)) {
+            vm.openMenu(p, p.getUniqueId(), p.getName());
         }
-        if (!vm.checkEnvironment(p)) {
-            return;
-        }
-        vm.openMenu(p, p.getUniqueId(), p.getName(), false);
     }
 
-    private void openOwnVault(Player p, int number) {
-        VaultManager vm = plugin.vaults();
+    private void openOwnVault(Player p, String raw) {
         int max = plugin.settings().maxVaults;
-        if (number < 1 || number > max) {
+        int number = vaultNumber(raw, max);
+        if (!p.hasPermission(VaultManager.PERM_USE)) {
+            plugin.messages().send(p, "yetki-yok");
+        } else if (number == 0) {
             plugin.messages().send(p, "gecersiz-numara", "%maks%", String.valueOf(max));
-            return;
+        } else {
+            plugin.vaults().openVault(p, p.getUniqueId(), p.getName(), number, false);
         }
-        int allowed = vm.allowedVaults(p);
-        if (allowed <= 0) {
-            plugin.messages().send(p, "hic-depo-yok");
-            return;
+    }
+
+    private void openOther(Player admin, String name, String rawNumber) {
+        int number = 0;
+        if (rawNumber != null) {
+            number = vaultNumber(rawNumber, MenuLayout.HARD_CAP);
+            if (number == 0) {
+                plugin.messages().send(admin, "gecersiz-numara", "%maks%", String.valueOf(MenuLayout.HARD_CAP));
+                return;
+            }
         }
-        if (number > allowed) {
-            plugin.messages().send(p, "depo-yok", "%no%", String.valueOf(number), "%hak%", String.valueOf(allowed));
-            return;
-        }
-        vm.openVault(p, p.getUniqueId(), p.getName(), number, false, false);
+        final int vault = number;
+        VaultManager vm = plugin.vaults();
+        vm.resolvePlayer(name, rec -> {
+            if (!admin.isOnline()) {
+                return;
+            }
+            if (rec == null) {
+                plugin.messages().send(admin, "oyuncu-bulunamadi", "%oyuncu%", name);
+            } else if (rec.uuid.equals(admin.getUniqueId())) {
+                // Kendi adi: normal kurallar gecerli (OP olsa bile hak siniri)
+                if (rawNumber == null) {
+                    openOwnMenu(admin);
+                } else {
+                    openOwnVault(admin, rawNumber);
+                }
+            } else if (rawNumber == null) {
+                vm.openMenu(admin, rec.uuid, rec.name);
+            } else {
+                vm.openVault(admin, rec.uuid, rec.name, vault, false);
+            }
+        });
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        boolean admin = sender.hasPermission(VaultManager.PERM_ADMIN_VIEW);
+        List<String> options = new ArrayList<>();
         if (args.length == 1) {
-            String prefix = args[0].toLowerCase(Locale.ROOT);
-            List<String> options = new ArrayList<>();
             if (sender instanceof Player) {
-                int allowed = plugin.vaults().allowedVaults((Player) sender);
-                for (int i = 1; i <= allowed; i++) {
-                    options.add(String.valueOf(i));
-                }
+                addNumbers(options, plugin.vaults().allowedVaults((Player) sender));
             }
             options.add("yardim");
             if (sender.hasPermission(VaultManager.PERM_RELOAD)) {
                 options.add("yenile");
             }
-            if (sender.hasPermission(VaultManager.PERM_ADMIN_VIEW)) {
+            if (admin) {
                 for (Player online : Bukkit.getOnlinePlayers()) {
                     options.add(online.getName());
                 }
             }
-            return filter(options, prefix);
+        } else if (args.length == 2 && admin && Bukkit.getPlayerExact(args[0]) != null
+                || args.length == 2 && admin && !DIGITS.matcher(args[0]).matches()
+                && !isHelp(args[0].toLowerCase(Locale.ROOT)) && !isReload(args[0].toLowerCase(Locale.ROOT))) {
+            addNumbers(options, plugin.settings().maxVaults);
+        } else {
+            return Collections.emptyList();
         }
-        if (args.length == 2 && sender.hasPermission(VaultManager.PERM_ADMIN_VIEW)) {
-            String low = args[0].toLowerCase(Locale.ROOT);
-            if (parseInt(args[0]) != null || isHelp(low) || isReload(low)) {
-                return Collections.emptyList();
-            }
-            List<String> options = new ArrayList<>();
-            int max = Math.max(plugin.settings().maxVaults, 1);
-            for (int i = 1; i <= max; i++) {
-                options.add(String.valueOf(i));
-            }
-            return filter(options, args[1].toLowerCase(Locale.ROOT));
-        }
-        return Collections.emptyList();
+        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
+        options.removeIf(o -> !o.toLowerCase(Locale.ROOT).startsWith(prefix));
+        return options;
     }
 
-    private static List<String> filter(List<String> options, String prefix) {
-        if (prefix.isEmpty()) {
-            return options;
+    private static void addNumbers(List<String> options, int max) {
+        for (int i = 1; i <= max; i++) {
+            options.add(String.valueOf(i));
         }
-        List<String> out = new ArrayList<>();
-        for (String o : options) {
-            if (o.toLowerCase(Locale.ROOT).startsWith(prefix)) {
-                out.add(o);
-            }
-        }
-        return out;
     }
 }

@@ -24,87 +24,57 @@ public final class ItemTemplate {
     private final String name;
     private final List<String> lore;
 
-    public ItemTemplate(Material material, String name, List<String> lore) {
+    private ItemTemplate(Material material, String name, List<String> lore) {
         this.material = material;
         this.name = name;
-        this.lore = lore == null ? Collections.emptyList() : lore;
+        this.lore = lore;
     }
 
-    public static ItemTemplate read(ConfigurationSection sec, String loreKey, Material fallback, Logger log, String path) {
-        if (sec == null) {
-            return new ItemTemplate(fallback, " ", Collections.emptyList());
+    /** Eksik anahtarlar jar icindeki varsayilan config'den tamamlanir. */
+    public static ItemTemplate read(ConfigurationSection c, String path, Material fallback, Logger log) {
+        String raw = c.getString(path + ".malzeme");
+        Material mat = raw == null ? fallback : Material.matchMaterial(raw.trim().toUpperCase(Locale.ROOT));
+        if (mat == null || !(mat.isItem() || mat.isAir())) {
+            log.warning("Gecersiz malzeme '" + raw + "' (" + path + "), kullanilan: " + fallback);
+            mat = fallback;
         }
-        Material mat = parseMaterial(sec.getString("malzeme"), fallback, log, path + ".malzeme");
-        String name = sec.getString("isim", " ");
-        List<String> lore = loreKey == null ? Collections.emptyList() : sec.getStringList(loreKey);
-        return new ItemTemplate(mat, name, lore);
+        String name = c.getString(path + ".isim");
+        return new ItemTemplate(mat, name == null ? " " : name, c.getStringList(path + ".lore"));
     }
 
-    public static Material parseMaterial(String raw, Material fallback, Logger log, String path) {
-        if (raw == null || raw.trim().isEmpty()) {
-            return fallback;
-        }
-        Material m = Material.matchMaterial(raw.trim().toUpperCase(Locale.ROOT));
-        if (m == null) {
-            if (log != null) {
-                log.warning("Gecersiz malzeme '" + raw + "' (" + path + "), varsayilan kullaniliyor: " + fallback);
-            }
-            return fallback;
-        }
-        return m;
-    }
-
-    public Material getMaterial() {
-        return material;
-    }
-
-    public boolean isAir() {
-        return material == null || material.isAir();
-    }
-
-    public List<String> getLore() {
-        return lore;
-    }
-
-    public ItemStack build(int amount, String... placeholders) {
-        return build(amount, null, lore, placeholders);
+    /** Yer tutucusuz, sabit simge (AIR ise null). */
+    public ItemStack build() {
+        return build(1, null, lore);
     }
 
     /**
      * @param skullOwner PLAYER_HEAD ise kafanin sahibi (null olabilir)
-     * @param loreLines  kullanilacak lore satirlari
+     * @param extraLore  sablon lore'unun yerine kullanilacak satirlar (null = sablonunki)
      */
-    public ItemStack build(int amount, UUID skullOwner, List<String> loreLines, String... placeholders) {
-        if (isAir()) {
+    public ItemStack build(int amount, UUID skullOwner, List<String> extraLore, String... placeholders) {
+        if (material.isAir()) {
             return null;
         }
-        int max = Math.max(1, material.getMaxStackSize());
-        ItemStack item = new ItemStack(material, Math.max(1, Math.min(amount, max)));
+        ItemStack item = new ItemStack(material, Math.max(1, Math.min(amount, material.getMaxStackSize())));
         ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            if (name != null) {
-                meta.setDisplayName(Text.format(name, placeholders));
-            }
-            if (loreLines != null && !loreLines.isEmpty()) {
-                meta.setLore(Text.format(loreLines, placeholders));
-            }
-            for (ItemFlag flag : ItemFlag.values()) {
-                try {
-                    meta.addItemFlags(flag);
-                } catch (Throwable ignored) {
-                    // bazi surumlerde bazi bayraklar desteklenmeyebilir
-                }
-            }
-            if (skullOwner != null && meta instanceof SkullMeta) {
-                try {
-                    OfflinePlayer owner = Bukkit.getOfflinePlayer(skullOwner);
-                    ((SkullMeta) meta).setOwningPlayer(owner);
-                } catch (Throwable ignored) {
-                    // kafa dokusu alinamazsa varsayilan kafa kalir
-                }
-            }
-            item.setItemMeta(meta);
+        if (meta == null) {
+            return item;
         }
+        meta.setDisplayName(Text.format(name, placeholders));
+        List<String> lines = extraLore == null ? lore : extraLore;
+        if (!lines.isEmpty()) {
+            meta.setLore(Text.format(lines, placeholders));
+        }
+        meta.addItemFlags(ItemFlag.values());
+        if (skullOwner != null && meta instanceof SkullMeta) {
+            OfflinePlayer owner = Bukkit.getPlayer(skullOwner);
+            ((SkullMeta) meta).setOwningPlayer(owner != null ? owner : Bukkit.getOfflinePlayer(skullOwner));
+        }
+        item.setItemMeta(meta);
         return item;
+    }
+
+    public List<String> getLore() {
+        return Collections.unmodifiableList(lore);
     }
 }

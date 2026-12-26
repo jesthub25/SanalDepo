@@ -15,14 +15,12 @@ import java.util.UUID;
 public final class VaultHolder implements InventoryHolder {
 
     private final UUID owner;
-    private final String ownerName;
     private final int number;
     private final Inventory inventory;
     private final Set<UUID> readOnlyViewers = new HashSet<>();
 
-    public VaultHolder(UUID owner, String ownerName, int number, int size, String title) {
+    public VaultHolder(UUID owner, int number, int size, String title) {
         this.owner = owner;
-        this.ownerName = ownerName;
         this.number = number;
         this.inventory = Bukkit.createInventory(this, size, title);
     }
@@ -34,10 +32,6 @@ public final class VaultHolder implements InventoryHolder {
 
     public UUID getOwner() {
         return owner;
-    }
-
-    public String getOwnerName() {
-        return ownerName;
     }
 
     public int getNumber() {

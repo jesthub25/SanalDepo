@@ -8,3 +8,8 @@ target/
 .project
 .settings/
 dependency-reduced-pom.xml
+node_modules/
+test/sunucu/
+test/jar/
+test/*.jar
+test/package-lock.json

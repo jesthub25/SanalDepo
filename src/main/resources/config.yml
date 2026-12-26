@@ -18,10 +18,11 @@ veritabani:
     kullanici: "root"
     sifre: ""
     ssl: false
-    havuz-boyutu: 6
-    ek-ayarlar: "useUnicode=true&characterEncoding=utf8&autoReconnect=true"
-  # BungeeCord/Velocity agindaki birden fazla sunucu AYNI MySQL'i kullaniyorsa 40 yapin.
-  # Oyuncu girdikten bu kadar tick sonra depolari yuklenir (onceki sunucunun kaydi bitsin diye).
+    # Baglanti adresine eklenecek ek JDBC ayarlari (ornek: "serverTimezone=UTC")
+    ek-ayarlar: ""
+  # SADECE BungeeCord/Velocity agindaki birden fazla sunucu AYNI MySQL'i kullaniyorsa 40 yapin.
+  # Oyuncu girdikten bu kadar tick sonra depolari yuklenir (onceki sunucunun kaydi bitsin diye) ve
+  # bu sunucuda olmayan oyuncularin depolari yoneticilere salt okunur acilir. Tek sunucuda 0 birakin.
   yukleme-gecikmesi-tick: 0
   # AUTO   : Paper'da Paper'in kendi esya formati (surum yukseltmelerinde en guvenlisi), Spigot'ta Bukkit formati
   # BUKKIT : her zaman Bukkit formati (Paper <-> Spigot arasi gecis yapacaksaniz bunu secin)
@@ -38,6 +39,9 @@ depo:
   op-maksimum-alir: true
   # Acik depolarin ve basarisiz kayitlarin otomatik kaydedilme araligi (dakika)
   otomatik-kayit-dakika: 3
+  # Depo degistiginde oyuncunun envanterini de diske kaydet. Sunucu cokerse depo ile envanter
+  # ayni ana doner: esya ne kopyalanir ne kaybolur. Kapatmaniz onerilmez.
+  oyuncu-verisini-kaydet: true
   # Spam'i onlemek icin iki depo acma arasindaki en kisa sure (milisaniye)
   acma-bekleme-ms: 350
   # Menuden acilan depo kapatilinca menuye geri donulsun mu
@@ -46,7 +50,8 @@ depo:
   creative-engelle: true
   # Depo kullanilamayan dunyalar
   engelli-dunyalar: []
-  # Depoya konulamayan esyalar (Material isimleri) ornek: [BEDROCK, COMMAND_BLOCK, BARRIER]
+  # Depoya konulamayan esyalar (Material isimleri). Shulker kutusu ve keselerin icine de bakilir.
+  # ornek: [BEDROCK, COMMAND_BLOCK, BARRIER]
   yasakli-esyalar: []
   # Yoneticiler baskasinin deposunu actiginda konsola log yaz
   admin-erisim-log: true

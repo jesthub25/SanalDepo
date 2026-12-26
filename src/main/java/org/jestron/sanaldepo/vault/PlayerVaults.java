@@ -1,7 +1,8 @@
 package org.jestron.sanaldepo.vault;
 
+import org.bukkit.inventory.ItemStack;
+
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +14,7 @@ import java.util.function.Consumer;
  */
 public final class PlayerVaults {
 
-    public enum State { LOADING, READY, FAILED }
+    enum State { LOADING, READY, FAILED }
 
     final UUID owner;
     String name;
@@ -22,7 +23,9 @@ public final class PlayerVaults {
     final List<Consumer<PlayerVaults>> waiters = new ArrayList<>(2);
     /** Henuz tamamlanmamis veritabani yazma sayisi. 0 olmadan onbellekten silinmez. */
     int pendingWrites;
-    /** Son erisim zamani (cevrimdisi oyuncu kayitlarinin bosta kalinca silinmesi icin). */
+    /** Acma islemi suruyor: bu sirada onbellekten silinmez. */
+    int pins;
+    /** Son erisim zamani (cevrimdisi kayitlarin bosta kalinca silinmesi icin). */
     long lastAccess = System.currentTimeMillis();
     /** Sahibi cikti: yazmalar biter bitmez onbellekten sil. */
     boolean evictAsap;
@@ -44,24 +47,12 @@ public final class PlayerVaults {
         return name;
     }
 
-    public State getState() {
-        return state;
-    }
-
-    public boolean isReady() {
-        return state == State.READY;
-    }
-
     public VaultSlot get(int number) {
         return vaults.get(number);
     }
 
     VaultSlot getOrCreate(int number) {
-        return vaults.computeIfAbsent(number, VaultSlot::new);
-    }
-
-    public Collection<VaultSlot> all() {
-        return vaults.values();
+        return vaults.computeIfAbsent(number, n -> new VaultSlot(n, new ItemStack[VaultSlot.SIZE], false));
     }
 
     /** Icinde esya olan (veya bozuk) depo sayisi. */

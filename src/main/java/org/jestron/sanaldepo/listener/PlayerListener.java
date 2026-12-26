@@ -3,12 +3,13 @@ package org.jestron.sanaldepo.listener;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.jestron.sanaldepo.SanalDepo;
 
 /**
- * Giriste depolari onceden yukler, cikista kaydeder ve bellekten atar.
+ * Giriste depolari onceden yukler, cikista bellekten atar.
  */
 public final class PlayerListener implements Listener {
 
@@ -27,5 +28,10 @@ public final class PlayerListener implements Listener {
     public void onQuit(PlayerQuitEvent e) {
         plugin.menu().onQuit(e.getPlayer());
         plugin.vaults().handleQuit(e.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent e) {
+        plugin.vaults().handleWorldChange(e.getPlayer());
     }
 }

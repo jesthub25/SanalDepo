@@ -1,0 +1,7 @@
+{
+  "name": "sanaldepo-sunucu-testi",
+  "private": true,
+  "description": "Gercek Minecraft sunucusunda botlarla uctan uca SanalDepo testi",
+  "scripts": { "test": "node sunucu-testi.js" },
+  "dependencies": { "mineflayer": "4.39.1" }
+}

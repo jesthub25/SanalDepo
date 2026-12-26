@@ -13,52 +13,45 @@ public final class VaultSlot {
 
     final int number;
 
-    /** Depo kapaliyken icerik. Depo aciksa asil kaynak {@link #holder} envanteridir. */
-    ItemStack[] contents = new ItemStack[SIZE];
-
-    /** Veritabanina en son gonderilen veri (null = satir yok / bos). */
-    byte[] lastSaved;
+    /**
+     * Kayda en son gonderilen icerik. Depo kapaliyken gercek icerik budur; aciksa asil kaynak
+     * {@link #holder} envanteridir ve bu dizi "degisti mi" karsilastirmasinda kullanilir.
+     */
+    private ItemStack[] contents;
+    private int used;
 
     /** Veri cozulemedi: acilmaz ve ASLA uzerine yazilmaz (veri kaybi korumasi). */
-    boolean corrupt;
+    final boolean corrupt;
 
-    /** Son kayit basarisiz oldu, bir sonraki firsatta zorla tekrar kaydedilir. */
+    /** Son kayit basarisiz oldu, bir sonraki otomatik kayitta tekrar denenir. */
     boolean saveFailed;
 
-    /** Sirali yazma numarasi (eski bir yazmanin sonucunun yenisini ezmemesi icin). */
+    /** Sirali yazma numarasi (eski bir yazmanin sonucu yenisinin durumunu ezmesin). */
     int writeSeq;
 
-    /** Acik canli envanter (yoksa null). Ayni depoyu acan herkes AYNI envanteri gorur -> dupe imkansiz. */
+    /** Acik canli envanter (yoksa null). Ayni depoyu acan herkes AYNI envanteri gorur. */
     VaultHolder holder;
 
-    VaultSlot(int number) {
+    VaultSlot(int number, ItemStack[] contents, boolean corrupt) {
         this.number = number;
+        this.corrupt = corrupt;
+        setContents(contents);
     }
 
-    public int getNumber() {
-        return number;
+    ItemStack[] contents() {
+        return contents;
+    }
+
+    void setContents(ItemStack[] items) {
+        this.contents = items;
+        this.used = ItemCodec.countUsed(items);
     }
 
     public boolean isCorrupt() {
         return corrupt;
     }
 
-    public VaultHolder getHolder() {
-        return holder;
-    }
-
-    /** Su anki gercek icerik (aciksa canli envanter). */
-    public ItemStack[] currentContents() {
-        return holder != null ? holder.getInventory().getContents() : contents;
-    }
-
     public int usedSlots() {
-        int used = 0;
-        for (ItemStack it : currentContents()) {
-            if (!ItemCodec.isAir(it)) {
-                used++;
-            }
-        }
-        return used;
+        return holder != null ? ItemCodec.countUsed(holder.getInventory().getContents()) : used;
     }
 }

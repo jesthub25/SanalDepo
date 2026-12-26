@@ -5,7 +5,7 @@ import org.jestron.sanaldepo.config.Settings;
 
 /**
  * Ses calma yardimcisi. Enum yerine anahtar (ornegin "block.chest.open") kullanir;
- * boylece 1.16 - 1.21+ arasi Sound API degisikliklerinden etkilenmez.
+ * boylece surumler arasi Sound API degisikliklerinden etkilenmez.
  */
 public final class Sounds {
 
@@ -13,13 +13,8 @@ public final class Sounds {
     }
 
     public static void play(Player player, Settings settings, String key) {
-        if (player == null || key == null || key.isEmpty()) {
-            return;
-        }
-        try {
+        if (!key.isEmpty()) {
             player.playSound(player.getLocation(), key, settings.soundVolume, settings.soundPitch);
-        } catch (Throwable ignored) {
-            // gecersiz ses anahtari: sessizce gec
         }
     }
 }

@@ -6,47 +6,47 @@ import org.jestron.sanaldepo.SanalDepo;
 import org.jestron.sanaldepo.util.Text;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.logging.Level;
 
 /**
- * mesajlar.yml yoneticisi. Eksik anahtarlar jar icindeki varsayilanlardan okunur.
+ * mesajlar.yml yoneticisi. Eksik anahtarlar jar icindeki varsayilanlardan okunur;
+ * bos birakilan mesaj ("") gonderilmez.
  */
 public final class Messages {
 
+    private static final String FILE = "mesajlar.yml";
+
     private final SanalDepo plugin;
     private YamlConfiguration config;
-    private String prefix = "";
+    private String prefix;
 
-    public Messages(SanalDepo plugin) {
+    public Messages(SanalDepo plugin) throws IOException {
         this.plugin = plugin;
         reload();
     }
 
-    public void reload() {
-        File file = new File(plugin.getDataFolder(), "mesajlar.yml");
+    public void reload() throws IOException {
+        File file = new File(plugin.getDataFolder(), FILE);
         if (!file.exists()) {
-            plugin.saveResource("mesajlar.yml", false);
+            plugin.saveResource(FILE, false);
         }
         YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        try (InputStream in = plugin.getResource("mesajlar.yml")) {
-            if (in != null) {
-                YamlConfiguration defaults = YamlConfiguration.loadConfiguration(
-                        new InputStreamReader(in, StandardCharsets.UTF_8));
-                cfg.setDefaults(defaults);
+        try (InputStream in = plugin.getResource(FILE)) {
+            if (in == null) {
+                throw new IOException("Jar icinde " + FILE + " yok");
             }
-        } catch (Exception e) {
-            plugin.getLogger().log(Level.WARNING, "Varsayilan mesajlar okunamadi", e);
+            cfg.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
         }
         this.config = cfg;
-        this.prefix = cfg.getString("onek", "");
+        this.prefix = raw("onek");
     }
 
-    public String raw(String key) {
-        return config.getString(key, key);
+    private String raw(String key) {
+        String s = config.getString(key);
+        return s == null ? "" : s;
     }
 
     public String get(String key, String... placeholders) {
@@ -55,16 +55,14 @@ public final class Messages {
 
     public void send(CommandSender to, String key, String... placeholders) {
         String msg = raw(key);
-        if (msg == null || msg.isEmpty()) {
-            return;
+        if (!msg.isEmpty()) {
+            to.sendMessage(Text.format(prefix + msg, placeholders));
         }
-        to.sendMessage(Text.format(prefix + msg, placeholders));
     }
 
-    public void sendList(CommandSender to, String key, String... placeholders) {
-        List<String> lines = config.getStringList(key);
-        for (String line : lines) {
-            to.sendMessage(Text.format(line, placeholders));
+    public void sendList(CommandSender to, String key) {
+        for (String line : config.getStringList(key)) {
+            to.sendMessage(Text.color(line));
         }
     }
 }

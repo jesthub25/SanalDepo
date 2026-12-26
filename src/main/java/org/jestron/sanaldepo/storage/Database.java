@@ -69,7 +69,9 @@ public final class Database {
             StringBuilder url = new StringBuilder(protocol)
                     .append(settings.mysqlHost).append(':').append(settings.mysqlPort)
                     .append('/').append(settings.mysqlDatabase)
-                    .append("?useSSL=").append(settings.mysqlSsl);
+                    .append("?useSSL=").append(settings.mysqlSsl)
+                    // MySQL 8 varsayilan kimlik dogrulamasi SSL'siz baglantida bunu ister
+                    .append("&allowPublicKeyRetrieval=true");
             if (settings.mysqlExtra != null && !settings.mysqlExtra.trim().isEmpty()) {
                 String extra = settings.mysqlExtra.trim();
                 url.append(extra.startsWith("&") ? "" : "&").append(extra);
@@ -78,8 +80,9 @@ public final class Database {
             cfg.setJdbcUrl(url.toString());
             cfg.setUsername(settings.mysqlUser);
             cfg.setPassword(settings.mysqlPassword);
-            cfg.setMaximumPoolSize(settings.mysqlPoolSize);
-            cfg.setMinimumIdle(Math.min(2, settings.mysqlPoolSize));
+            // Tum sorgular tek IO is parcacigindan gelir; 1 baglanti + 1 yedek yeterli
+            cfg.setMaximumPoolSize(2);
+            cfg.setMinimumIdle(1);
             cfg.setMaxLifetime(1_800_000L);
             cfg.setKeepaliveTime(300_000L);
             cfg.setConnectionTimeout(10_000L);
@@ -183,7 +186,20 @@ public final class Database {
         return map;
     }
 
-    public void saveVault(UUID uuid, int vault, byte[] data) throws SQLException {
+    /** Deponun son kayit zamani, satir yoksa -1. */
+    public long updatedAt(UUID uuid, int vault) throws SQLException {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT updated FROM " + vaultTable + " WHERE uuid = ? AND vault = ?")) {
+            ps.setString(1, uuid.toString());
+            ps.setInt(2, vault);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : -1L;
+            }
+        }
+    }
+
+    /** @param data null = depo bos, satir silinir */
+    public void saveVault(UUID uuid, int vault, byte[] data, long time) throws SQLException {
         try (Connection con = dataSource.getConnection()) {
             if (data == null) {
                 try (PreparedStatement ps = con.prepareStatement("DELETE FROM " + vaultTable + " WHERE uuid = ? AND vault = ?")) {
@@ -196,7 +212,7 @@ public final class Database {
                     ps.setString(1, uuid.toString());
                     ps.setInt(2, vault);
                     ps.setBytes(3, data);
-                    ps.setLong(4, System.currentTimeMillis());
+                    ps.setLong(4, time);
                     ps.executeUpdate();
                 }
             }
