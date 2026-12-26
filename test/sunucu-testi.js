@@ -81,7 +81,7 @@ function install (jar) {
   fs.copyFileSync(jar, path.join(DIR, 'plugins', 'SanalDepo.jar'))
 }
 
-async function start () {
+async function start (retry = true) {
   const from = log.length
   server = spawn('java', ['-Xmx1500M', '-Dterminal.jline=false', '-Dterminal.ansi=false', '-jar', path.resolve(process.env.SERVER_JAR), 'nogui'], { cwd: DIR })
   server.exited = new Promise(resolve => server.once('exit', resolve))
@@ -89,7 +89,18 @@ async function start () {
   server.stderr.on('data', d => { log += d })
   let dead = false
   server.exited.then(() => { dead = true })
-  await until(() => { if (dead) throw new Error('Sunucu acilmadi'); return / Done \(/.test(log.slice(from)) }, 'sunucu acilisi', 240000)
+  // 1.16.5 + Java 8 bazen eklentiler yuklenmeden once kendi kendine kilitlenir; yalnizca o durumda tekrar denenir
+  const early = Date.now() + 90000
+  const stuck = () => retry && Date.now() > early && !/sanaldepo/i.test(log.slice(from))
+  const up = await until(() => {
+    if (dead) throw new Error('Sunucu acilmadi')
+    return / Done \(/.test(log.slice(from)) ? 'acildi' : stuck() && 'takildi'
+  }, 'sunucu acilisi', 240000)
+  if (up === 'takildi') {
+    console.log('  (sunucu eklentiler yuklenmeden takildi, yeniden aciliyor)')
+    await kill()
+    return start(false)
+  }
   return log.slice(from)
 }
 
