@@ -1,17 +1,28 @@
-## SanalDepo v1.0.0
+## SanalDepo v1.1.0
 
-İlk sürüm. `SanalDepo-1.0.0.jar` dosyasını sunucunun `plugins` klasörüne atın.
+`SanalDepo-1.1.0.jar` dosyasını eskisinin yerine koyup sunucuyu yeniden başlatın. Depolar ve `config.yml` aynen çalışır; yeni ayarlar dosyada yoksa varsayılanlarıyla kullanılır.
 
-**Uyumluluk:** Spigot / Paper / Purpur 1.16.5 – 1.21.x · Java 16+
+**Uyumluluk:** 1.16.5 – 1.21.x · Java 8+ (önceden 16+)
 
-### Özellikler
-- `/depo` → 54 slotluk menü: dama desenli cam kenarlar, renkli köşeler, ortada 1'den 28'e sıralı sandık simgeleri (adet = depo numarası)
-- Her depo 54 slot; doluluk sayısı, yüzde ve renkli doluluk çubuğu menüde görünür
-- `/depo <numara>` → depoyu direkt açar
-- `/depo <oyuncu>` ve `/depo <oyuncu> <numara>` → yöneticiler başka oyuncunun depolarını görür (çevrimdışı oyuncular dahil); düzenleme ayrı yetki
-- Depo sayısı `sanaldepo.depo.<sayı>` yetkisiyle; `maksimum-hak` OP dahil kimse tarafından aşılamaz (en fazla 28)
-- SQLite (varsayılan, WAL) veya MySQL/MariaDB (HikariCP); oyuncu başına tek sorgu, sadece değişen depo yazılır, boş depo için satır tutulmaz
-- Tüm veritabanı işlemleri tek IO iş parçacığında sırayla, ana iş parçacığı hiç beklemez
-- Dupe koruması: aynı depo için tek canlı envanter (sahip + yönetici aynı envanteri görür), sahipsiz envanterde tıklama yok, çıkış / kapanış / çökme senaryolarında kayıt
-- Okunamayan depo kilitlenir, üzerine asla yazılmaz
-- Yasaklı eşyalar, engelli dünyalar, yaratıcı mod engeli, açma bekleme süresi, menüye geri dönüş, sesler — hepsi config'den
+### Düzeltilen hatalar
+- Sunucu çökerse depo yeni, envanter eski kalıyordu (dupe veya eşya kaybı). Artık ikisi birlikte kaydedilir
+- Hatalı `config.yml` veya yanlış yazılmış veritabanı türü sessizce boş bir SQLite açıyordu; depolar silinmiş görünüyordu
+- Veritabanı kapalıyken sunucu durursa son değişiklikler kayboluyordu; artık kurtarma dosyasına yazılıp açılışta geri işlenir
+- Depoda imleçte eşya varken çıkınca (1.16'da her kapanışta) eşya yere düşüyordu; artık envantere döner
+- Konsola her açılışta basılan SLF4J hataları
+- `mesajlar.yml` / `config.yml` içinde eksik anahtar varsayılan yerine anahtar adını veya boş değer gösteriyordu
+- Sahibi yeni çıkmış oyuncunun bir deposundan diğerine geçen yöneticinin deposu işlevsiz kalabiliyordu
+- 64'ten büyük yığınlar 1.20.5+ sürümlerde kaydedilemiyordu
+- Çoklu sunucuda giriş gecikmesi `/depo` yazarak atlanabiliyordu
+- Yasaklı eşya shulker veya kese içinde depoya girebiliyordu
+- Başka bir eklenti depoyu kapatınca menü yeniden açılıyordu (Paper)
+- MySQL 8'de "Public Key Retrieval is not allowed" bağlantı hatası
+
+### Optimizasyon
+- Eşya kodlama, çözme ve sıkıştırma ana iş parçacığından alındı (girişte takılma yok)
+- Değişmeyen depo hiç kopyalanmaz, kodlanmaz, yazılmaz
+- Sunucudaki her sandık tıklamasında yapılan gereksiz blok kopyası kaldırıldı
+- Menü arka planı ve doluluk sayıları her açılışta yeniden hesaplanmaz
+
+### Temizlik
+- İşe yaramayan `mysql.havuz-boyutu` ayarı ve kullanılmayan kodlar silindi

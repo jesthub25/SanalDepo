@@ -22,6 +22,7 @@ const TOTAL = 64
 let server = null
 let log = ''
 let expectErrors = false
+let logStart = 0
 const failures = []
 let passed = 0
 
@@ -223,6 +224,7 @@ async function main () {
     await quit(ali)
     await stop()
     expected = 64
+    logStart = log.length // eski surumun gunlugu sayilmaz
   }
 
   console.log('# acilis')
@@ -433,8 +435,8 @@ async function main () {
   console.log('# depo acikken /reload')
   w = await open(ali, '/depo 1')
   await shift(ali, fromVault(w, 'diamond'))
-  const reload = await ask('reload confirm', /Reload complete|Unknown/, 60000)
-  if (reload[0] === 'Unknown') console.log('  (bu surumde /reload yok, atlandi)')
+  const reload = await ask('reload confirm', /Reload complete|HERE/, 60000)
+  if (reload[0] === 'HERE') console.log('  (bu surumde /reload yok, atlandi)')
   else {
     await sleep(1000)
     check('reload: depo kapandi, toplam tam', !ali.currentWindow && await all(ali) === TOTAL, await all(ali))
@@ -502,6 +504,7 @@ async function main () {
   console.log('# bozuk veri')
   expectErrors = true
   await stop()
+  writeConfig()
   const row = "SELECT hex(data) FROM sanaldepo_vaults WHERE vault = 1"
   sql("UPDATE sanaldepo_vaults SET data = x'03DEADBEEF' WHERE vault = 1")
   await start()
@@ -512,7 +515,6 @@ async function main () {
   check('bozuk verinin uzerine yazilmadi', sql(row) === '03DEADBEEF', sql(row))
 
   console.log('# hatali veritabani turu')
-  writeConfig()
   fs.writeFileSync(path.join(DATA, 'config.yml'), 'veritabani:\n  tur: MYQSL\n')
   const bad = await start()
   check('yanlis turde bos veritabani acilmiyor', /tur SQLITE veya MYSQL olmali/.test(bad) && !/ aktif\. Veritabani/.test(bad))
@@ -521,8 +523,7 @@ async function main () {
 
 function pluginErrors () {
   // Eklentiyle ilgili beklenmeyen hata / istisna satirlari
-  return log.split('\n').filter(l => /(ERROR|SEVERE)/.test(l) && /SanalDepo|sanaldepo/i.test(l))
-    .concat(log.split('\n').filter(l => /^\s+at org\.jestron\.sanaldepo/.test(l)))
+  return log.slice(logStart).split('\n').filter(l => (/(ERROR|SEVERE)/.test(l) && /sanaldepo/i.test(l)) || /^\s+at org\.jestron\.sanaldepo/.test(l))
 }
 
 let cleanErrors = null

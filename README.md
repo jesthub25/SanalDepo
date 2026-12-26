@@ -2,7 +2,7 @@
 
 PlayerVaults mantığında, sanal sandık / depo eklentisi. Geliştirici: **Jestron**
 
-- **Sürüm uyumu:** Spigot / Paper / Purpur **1.16.5 – 1.21.x** (Java 16+)
+- **Sürüm uyumu:** Spigot / Paper / Purpur **1.16.5 – 1.21.x** (Java 8+)
 - **Veritabanı:** SQLite (varsayılan) veya MySQL / MariaDB
 - **İndir:** [Releases](https://github.com/jesthub25/SanalDepo/releases) → `SanalDepo-x.y.z.jar` → `plugins/` klasörüne at
 
@@ -61,12 +61,12 @@ Tüm başlıklar, malzemeler, isimler, lore satırları ve sesler `config.yml`'d
 
 ## Veritabanı ve performans
 
-- Oyuncu girişte depoları **tek sorguda** arka planda yüklenir; `/depo` anında açılır.
-- Tüm veritabanı işlemleri **tek IO iş parçacığında sırayla** yapılır: ana iş parçacığı (TPS) hiç beklemez ve "çıkışta kaydet → hızlı tekrar girişte yükle" sırası her zaman doğrudur.
-- Depo sadece **içeriği değiştiyse** yazılır; boş depolar için satır tutulmaz.
-- Veri GZIP ile sıkıştırılır. Paper'da Paper'ın `serializeAsBytes` formatı (sürüm yükseltmelerinde en güvenlisi), Spigot'ta Bukkit formatı kullanılır. İki format da her zaman okunur.
-- SQLite: WAL modu, tek bağlantı. MySQL: HikariCP havuzu, prepared statement önbelleği.
-- Çevrimdışı oyuncular bellekte tutulmaz; çıkışta kayıt biter bitmez bellekten atılır.
+- Oyuncunun depoları girişte **tek sorguda** arka planda yüklenir ve çözülür; `/depo` anında açılır.
+- Veritabanı, sıkıştırma ve eşya kodlama/çözme **tek IO iş parçacığında sırayla** yapılır: ana iş parçacığı beklemez ve "çıkışta kaydet → hızlı tekrar girişte yükle" sırası her zaman doğrudur.
+- Depo sadece **içeriği değiştiyse** kopyalanır ve yazılır; bakıp kapatmak hiçbir iş üretmez. Boş depolar için satır tutulmaz.
+- Paper'da Paper'ın kendi eşya formatı (sürüm yükseltmelerinde en güvenlisi), Spigot'ta Bukkit formatı kullanılır. v1.0.0 kayıtları olduğu gibi okunur.
+- SQLite: WAL modu. MySQL: HikariCP.
+- Çıkan oyuncu, kaydı biter bitmez bellekten atılır.
 
 Tablolar (`tablo-oneki` = `sanaldepo_`):
 ```
@@ -75,22 +75,25 @@ sanaldepo_players (uuid, name, name_lower, last_seen)  -- çevrimdışı oyuncu 
 ```
 
 ### BungeeCord / Velocity (aynı MySQL, birden fazla sunucu)
-`veritabani.tur: MYSQL` ve `yukleme-gecikmesi-tick: 40` yapın. Böylece oyuncu sunucu değiştirdiğinde önceki sunucunun kaydı bitmeden yeni sunucu yükleme yapmaz.
+`veritabani.tur: MYSQL` ve `yukleme-gecikmesi-tick: 40` yapın. Oyuncu sunucu değiştirdiğinde yeni sunucu, öncekinin kaydı bitsin diye bu süre kadar bekler. Bu modda, o an bu sunucuda olmayan oyuncuların depoları yöneticilere **salt okunur** açılır (oyuncu diğer sunucuda depoyu kullanıyor olabilir). Tek sunucuda `0` bırakın.
 
 ## Güvenlik / dupe koruması
 
 - Aynı depo için **tek bir canlı envanter** vardır. Sahibi ve yöneticiler aynı anda açsa bile aynı envanteri görür; kopya oluşamaz.
 - Envanter, son izleyici kapatana kadar asıl kaynaktır; kapanınca içerik kopyalanıp kaydedilir.
 - Bellekten kopmuş (sahipsiz) bir envanterde tüm tıklamalar iptal edilir ve ekran kapatılır.
-- Menüde hiçbir eşya alınamaz (tıklama, shift, sürükleme, sayı tuşları, F tuşu, çift tık hepsi iptal).
-- Çıkışta, ölümde, sunucu kapanışında (`/stop`), `/reload`'da açık depolar kaydedilir; kapanışta tüm kayıtların bitmesi beklenir.
-- Otomatik kayıt (varsayılan 3 dk) açık depoları ve başarısız kayıtları kaydeder. Başarısız kayıt olan oyuncu bellekten atılmaz, tekrar denenir.
-- Okunamayan (bozuk) bir depo **kilitlenir ve üzerine asla yazılmaz**; konsola ayrıntılı log düşer.
-- Yaratıcı mod engeli (creative eşyaların survival'a taşınmasını önler), izleyici modu engeli.
-- Yasaklı eşya kontrolü: tıklama, shift-tık, sayı tuşu takası, F tuşu takası ve sürükleme dahil.
-- Salt okunur yönetici görünümü (`sanaldepo.admin.duzenle` yoksa).
-- Yöneticilerin başkasının deposunu açması konsola loglanır.
-- Hileli istemciden envanter açıkken gönderilen komutlar da güvenle işlenir.
+- Menüden hiçbir eşya alınamaz.
+- Depo değişince oyuncunun envanteri de diske kaydedilir (`oyuncu-verisini-kaydet`). Sunucu çökerse depo ile envanter aynı ana döner; eşya ne kopyalanır ne kaybolur.
+- Depo açıkken çıkış, ölüm, `/stop` ve `/reload`: içerik kaydedilir, imleçteki eşya envantere döner.
+- Veritabanı kesilirse depolar çalışmaya devam eder; yazılamayan depo `plugins/SanalDepo/kurtarma/` klasörüne konur, tekrar denenir, sunucu bu arada kapanırsa açılışta geri işlenir.
+- Okunamayan depo **kilitlenir ve üzerine yazılmaz**; ayrıntı konsolda.
+- Hatalı `config.yml` ile eklenti açılmaz (sessizce boş veritabanına geçmez); `/depo yenile` hatalı dosyada eski ayarları korur.
+- Yasaklı eşyalar shulker kutusu ve kese içindeyken de konulamaz.
+- Yaratıcı mod engeli; izleyici/yaratıcı moddaki yönetici başkasının deposunu sadece görür. Yönetici erişimi konsola yazılır.
+
+## Testler
+
+Her push'ta GitHub Actions gerçek Purpur sunucuları açar ve botlarla oynar (`test/sunucu-testi.js`): 1.16.5, 1.18.2 (SQLite ve MySQL), 1.20.1, 1.21.4 ve 1.21.11. Aynı depoya iki kişinin girmesi, `kill -9` ile çökme, MySQL kesintisi, bozuk veri ve v1.0.0'dan yükseltme dahildir. Testler geçmeden Release yayınlanmaz.
 
 ## Derleme
 
