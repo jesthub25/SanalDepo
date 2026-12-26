@@ -45,19 +45,20 @@ async function until (fn, what, ms = 15000) {
 }
 
 // ------------------------------------------------------------------ sunucu
-function writeConfig (extra = '') {
+function writeConfig (gecikme = 0) {
   fs.mkdirSync(DATA, { recursive: true })
   // Bilerek eksik birakildi: geri kalan her sey jar'daki varsayilanlardan gelmeli
   fs.writeFileSync(path.join(DATA, 'config.yml'), `veritabani:
   tur: ${DB.toUpperCase()}
   esya-formati: ${FORMAT}
+  yukleme-gecikmesi-tick: ${gecikme}
   mysql:
     kullanici: "root"
     sifre: "root"
 depo:
   maksimum-hak: 5
   yasakli-esyalar: [BEDROCK]
-${extra}`)
+`)
 }
 
 function prepare () {
@@ -409,17 +410,36 @@ async function main () {
   w = await open(ali, '/depo 1')
   await click(ali, fromVault(w, 'diamond'), 1)
   await click(ali, 62)
+  await click(ali, fromVault(w, 'diamond'), 1) // imlecte kalsin
   await stop()
   await start()
   ali = await join('Ali')
-  check('acik depo ile kapanis: toplam tam', await count('Ali', 'diamond') === TOTAL / 2 && await all(ali) === TOTAL, await all(ali))
+  check('acik depo + imlecte esya ile kapanis: toplam tam', await count('Ali', 'diamond') === TOTAL * 3 / 4 && await all(ali) === TOTAL, await all(ali))
+
+  console.log('# depo acikken olum')
+  say('gamerule ' + (minor === 21 && patch >= 11 ? 'keep_inventory' : 'keepInventory') + ' true')
+  w = await open(ali, '/depo')
+  next = opened(ali)
+  await click(ali, 10)
+  w = await next
+  await shift(ali, fromVault(w, 'diamond'))
+  say('kill Ali')
+  await sleep(2500)
+  check('olum: toplam tam, menu geri acilmadi', !ali.currentWindow && await count('Ali', 'diamond') === TOTAL && await all(ali) === TOTAL, await all(ali))
+  w = await open(ali, '/depo 1')
+  await shift(ali, fromInv(w, 'diamond'))
+  await close(ali)
 
   console.log('# depo acikken /reload')
   w = await open(ali, '/depo 1')
   await shift(ali, fromVault(w, 'diamond'))
-  await ask('reload confirm', /Reload complete/, 60000)
-  await sleep(1000)
-  check('reload: depo kapandi, toplam tam', !ali.currentWindow && await all(ali) === TOTAL, await all(ali))
+  const reload = await ask('reload confirm', /Reload complete|Unknown/, 60000)
+  if (reload[0] === 'Unknown') console.log('  (bu surumde /reload yok, atlandi)')
+  else {
+    await sleep(1000)
+    check('reload: depo kapandi, toplam tam', !ali.currentWindow && await all(ali) === TOTAL, await all(ali))
+  }
+  await close(ali)
 
   console.log('# ozel esyalar')
   w = await open(ali, '/depo 1')
@@ -455,6 +475,28 @@ async function main () {
     check('kurtarma dosyasi geri islendi', /1 depo kurtarma/.test(l) && files().length === 0)
     ali = await join('Ali')
     check('kesinti sonrasi toplam tam', await count('Ali', 'diamond') === TOTAL * 3 / 4 && await all(ali) === TOTAL, await all(ali))
+  }
+
+  if (DB === 'mysql') {
+    console.log('# ayni MySQL, birden fazla sunucu')
+    w = await open(ali, '/depo 1')
+    while (w.slots.slice(54, 90).some(s => s && s.name === 'diamond')) await shift(ali, fromInv(w, 'diamond'))
+    await close(ali)
+    await stop()
+    writeConfig(100)
+    await start()
+    const op = await join('Yonetici')
+    check('baska sunucudaki oyuncunun deposu okunuyor', await vaultCount(op, '/depo Ali 1', 'diamond') === TOTAL)
+    sql('UPDATE sanaldepo_vaults SET vault = 2 WHERE vault = 1') // "diger sunucu" degistirdi
+    wa = await open(op, '/depo Ali 2')
+    check('diger sunucunun degisikligi hemen goruluyor', inVault(wa, 'diamond') === TOTAL)
+    await shift(op, fromVault(wa, 'diamond'))
+    check('baska sunucudaki oyuncunun deposu salt okunur', await count('Yonetici', 'diamond') === 0)
+    ali = await join('Ali')
+    check('giris gecikmesinde depo acilmiyor', await refused(ali, '/depo 1', /yukleniyor/))
+    sql('UPDATE sanaldepo_vaults SET vault = 1 WHERE vault = 2')
+    await sleep(5000)
+    check('gecikme sonrasi guncel veri yuklendi', !op.currentWindow && await vaultCount(ali, '/depo 1', 'diamond') === TOTAL)
   }
 
   console.log('# bozuk veri')

@@ -609,9 +609,26 @@ public final class VaultManager {
         return slot != null && slot.holder == holder;
     }
 
+    /**
+     * Imlecteki esyayi envantere koyar. Oyun bunu 1.16'da her kapanista, sonraki surumlerde baglanti
+     * koptugunda yere atar; baskasi alabilir veya silinir. Sigmayan kismi yine oyun yere atar.
+     */
+    private static void returnCursor(Player p) {
+        ItemStack cursor = p.getItemOnCursor();
+        // Olen oyuncunun envanteri az sonra temizlenir: esyayi oyunun yere atmasina birak
+        if (cursor.getType().isAir() || p.isDead()) {
+            return;
+        }
+        p.setItemOnCursor(null);
+        for (ItemStack rest : p.getInventory().addItem(cursor.clone()).values()) {
+            p.setItemOnCursor(rest);
+        }
+    }
+
     /** Bir izleyici depoyu kapatti. Son izleyiciyse canli envanter birakilir. */
     public void handleClose(Player player, VaultHolder holder) {
         UUID id = player.getUniqueId();
+        returnCursor(player);
         viewing.remove(id, holder);
         holder.setReadOnly(id, false);
         PlayerVaults pv = cache.get(holder.getOwner());
@@ -791,6 +808,7 @@ public final class VaultManager {
                 slot.holder = null; // once kopar, sonra kapat
                 for (Player v : viewersOf(h)) {
                     try {
+                        returnCursor(v);
                         v.closeInventory();
                         if (changed && settings().savePlayerData) {
                             v.saveData();
